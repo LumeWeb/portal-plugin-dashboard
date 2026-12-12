@@ -200,9 +200,10 @@ func (a *API) setAuthCookieWithRemember(c echo.Context, token string, remember b
 		return errors.New("token is expired")
 	}
 
-	// If remember is true, don't let cookie TTL exceed token exp to avoid drift
+	// If remember is true, keep the session within the configured remember-me
+	// window rather than trusting an arbitrarily long token lifetime.
 	if remember {
-		if rttl := time.Duration(a.Config().Config().Core.Account.RememberMeTTL) * time.Second; rttl < ttl {
+		if rttl := a.rememberMeTTL(); rttl < ttl {
 			ttl = rttl
 		}
 	}
@@ -322,6 +323,17 @@ func (a *API) getAuthToken(ctx httputil.RequestContext) (string, bool) {
 	return token, true
 }
 
+// rememberMeTTL returns the configured remember-me session lifetime.
+//
+// Core.Account.RememberMeTTL is expressed in days: the Portal auth service
+// multiplies it by 24h when it issues login tokens (see doLogin in
+// portal/service/auth.go). The dashboard must apply the same conversion here,
+// otherwise a remember-me login caps the session at N seconds instead of N
+// days and the session dies about 30 seconds after sign-in.
+func (a *API) rememberMeTTL() time.Duration {
+	return time.Duration(a.Config().Config().Core.Account.RememberMeTTL) * 24 * time.Hour
+}
+
 // getRememberFlagFromCookie retrieves the remember flag from a cookie
 func (a *API) getRememberFlagFromCookie(ctx httputil.RequestContext) bool {
 	cookie, err := ctx.Request().Cookie(RememberMeCookie)
@@ -339,8 +351,9 @@ func (a *API) storeRememberFlagInCookie(c echo.Context, remember bool) {
 		rememberValue = "true"
 	}
 
-	// Set cookie for the configured TTL if remember is true, otherwise expire immediately
-	expiry := time.Now().Add(time.Duration(a.Config().Config().Core.Account.RememberMeTTL) * time.Second)
+	// Set cookie for the configured TTL if remember is true, otherwise expire immediately.
+	// It has to outlive the whole login flow, including a pending OTP challenge.
+	expiry := time.Now().Add(a.rememberMeTTL())
 	if !remember {
 		expiry = time.Now().Add(-1 * time.Hour) // Expire immediately
 	}
