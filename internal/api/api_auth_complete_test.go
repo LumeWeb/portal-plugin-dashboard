@@ -109,6 +109,39 @@ func TestAuthComplete_RememberMeCapsLongerToken(t *testing.T) {
 	})
 }
 
+// TestAuthComplete_RememberMeUsesConfiguredWindow pins the cap to a non-default
+// configuration value, so a hardcoded 30-day window cannot pass.
+func TestAuthComplete_RememberMeUsesConfiguredWindow(t *testing.T) {
+	coreTesting.RunTestCase(t, func(tb coreTesting.TB, ctx coreTesting.TestContext) {
+		userSvc := core.GetService[*coreTesting.MockUserService](ctx, core.USER_SERVICE)
+		mockUser := &models.User{Model: gorm.Model{ID: 1}, Email: "user@example.com"}
+		userSvc.EXPECT().AccountExists(mock.Anything, uint(1)).Return(true, mockUser, nil).Once()
+
+		window := 7 * 24 * time.Hour
+		require.Equal(tb, window, rememberMeTTL(ctx), "remember me ttl override was not applied")
+
+		expiry := authCookieExpiry(tb, ctx, loginToken(tb, ctx, 60*24*time.Hour), true)
+
+		require.WithinDuration(tb, time.Now().Add(window), expiry, time.Minute)
+	}, coreTesting.WithConfig("core.account.remember_me_ttl", 7))
+}
+
+// TestAuthComplete_RememberMeKeepsShorterToken pins the other side of the cap: a
+// remember-me token that expires inside the configured window keeps its own
+// lifetime instead of being extended to the window.
+func TestAuthComplete_RememberMeKeepsShorterToken(t *testing.T) {
+	coreTesting.RunTestCase(t, func(tb coreTesting.TB, ctx coreTesting.TestContext) {
+		userSvc := core.GetService[*coreTesting.MockUserService](ctx, core.USER_SERVICE)
+		mockUser := &models.User{Model: gorm.Model{ID: 1}, Email: "user@example.com"}
+		userSvc.EXPECT().AccountExists(mock.Anything, uint(1)).Return(true, mockUser, nil).Once()
+
+		tokenLifetime := 12 * time.Hour
+		expiry := authCookieExpiry(tb, ctx, loginToken(tb, ctx, tokenLifetime), true)
+
+		require.WithinDuration(tb, time.Now().Add(tokenLifetime), expiry, time.Minute)
+	})
+}
+
 // TestRememberMeFlagCookieLifetime ensures the remember-me flag survives long
 // enough to be read at /api/auth/complete and after an OTP challenge.
 func TestRememberMeFlagCookieLifetime(t *testing.T) {
