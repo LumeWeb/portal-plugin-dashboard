@@ -19,10 +19,14 @@ import (
 	"gorm.io/gorm"
 )
 
-// rememberMeLoginToken issues a login token the way the Portal auth service
-// does for a remember-me login: RememberMeTTL (days) as the token lifetime.
-func rememberMeLoginToken(tb coreTesting.TB, ctx coreTesting.TestContext) (string, time.Duration) {
-	ttl := time.Duration(ctx.Config().Config().Core.Account.RememberMeTTL) * 24 * time.Hour
+// rememberMeTTL returns the remember-me window as the Portal auth service reads
+// it: RememberMeTTL is a number of days.
+func rememberMeTTL(ctx coreTesting.TestContext) time.Duration {
+	return time.Duration(ctx.Config().Config().Core.Account.RememberMeTTL) * 24 * time.Hour
+}
+
+// loginToken issues a login token with an explicit lifetime.
+func loginToken(tb coreTesting.TB, ctx coreTesting.TestContext, ttl time.Duration) string {
 	token, err := jwt.CreateToken(
 		ctx.Config().Config().Core.Identity.PrivateKey(),
 		ctx.Config().Config().Core.Domain,
@@ -31,7 +35,7 @@ func rememberMeLoginToken(tb coreTesting.TB, ctx coreTesting.TestContext) (strin
 		ttl,
 	)
 	require.NoError(tb, err, "Failed to generate test JWT")
-	return token, ttl
+	return token
 }
 
 // authCookieExpiry drives the auth-complete hop and returns the expiry of the
@@ -80,11 +84,27 @@ func TestAuthComplete_RememberMeKeepsSessionLifetime(t *testing.T) {
 		mockUser := &models.User{Model: gorm.Model{ID: 1}, Email: "user@example.com"}
 		userSvc.EXPECT().AccountExists(mock.Anything, uint(1)).Return(true, mockUser, nil).Once()
 
-		token, ttl := rememberMeLoginToken(tb, ctx)
-		expiry := authCookieExpiry(tb, ctx, token, true)
+		ttl := rememberMeTTL(ctx)
+		expiry := authCookieExpiry(tb, ctx, loginToken(tb, ctx, ttl), true)
 
 		// The cookie must keep (most of) the token lifetime, not the raw
 		// RememberMeTTL value reinterpreted as seconds.
+		require.WithinDuration(tb, time.Now().Add(ttl), expiry, time.Minute)
+	})
+}
+
+// TestAuthComplete_RememberMeCapsLongerToken covers the cap itself: a remember-me
+// login holding a token that outlives the configured window must still get a
+// cookie bounded by that window.
+func TestAuthComplete_RememberMeCapsLongerToken(t *testing.T) {
+	coreTesting.RunTestCase(t, func(tb coreTesting.TB, ctx coreTesting.TestContext) {
+		userSvc := core.GetService[*coreTesting.MockUserService](ctx, core.USER_SERVICE)
+		mockUser := &models.User{Model: gorm.Model{ID: 1}, Email: "user@example.com"}
+		userSvc.EXPECT().AccountExists(mock.Anything, uint(1)).Return(true, mockUser, nil).Once()
+
+		ttl := rememberMeTTL(ctx)
+		expiry := authCookieExpiry(tb, ctx, loginToken(tb, ctx, ttl+60*24*time.Hour), true)
+
 		require.WithinDuration(tb, time.Now().Add(ttl), expiry, time.Minute)
 	})
 }
@@ -94,7 +114,7 @@ func TestAuthComplete_RememberMeKeepsSessionLifetime(t *testing.T) {
 func TestRememberMeFlagCookieLifetime(t *testing.T) {
 	coreTesting.RunTestCase(t, func(tb coreTesting.TB, ctx coreTesting.TestContext) {
 		api := core.GetAPI(internal.PLUGIN_NAME).(*API)
-		ttl := time.Duration(ctx.Config().Config().Core.Account.RememberMeTTL) * 24 * time.Hour
+		ttl := rememberMeTTL(ctx)
 
 		w := httptest.NewRecorder()
 		e := echo.New()
