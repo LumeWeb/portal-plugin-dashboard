@@ -1,7 +1,9 @@
 package api
 
 import (
+	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/labstack/echo/v4"
 	"go.lumeweb.com/httputil"
@@ -176,6 +178,19 @@ func (a *API) login(c echo.Context) error {
 	return c.Redirect(http.StatusFound, redirectURL)
 }
 
+// isReservedAnonEmail reports whether email uses the internal anonymous
+// wallet-registration format (core.AnonEmailFormat, anon_*@local.invalid).
+// The prefix and domain are derived from the format string so the check stays
+// in sync with core.AnonEmail.
+func isReservedAnonEmail(email string) bool {
+	prefix, domain, found := strings.Cut(core.AnonEmailFormat, "%s")
+	if !found {
+		return false
+	}
+	lower := strings.ToLower(strings.TrimSpace(email))
+	return strings.HasPrefix(lower, prefix) && strings.HasSuffix(lower, domain)
+}
+
 func (a *API) register(c echo.Context) error {
 	ctx := httputil.Context(c)
 
@@ -183,6 +198,18 @@ func (a *API) register(c echo.Context) error {
 	_, ok := httputil.DecodeAndValidateRequest[*dto.RegisterRequest, *dto.RegisterRequest](ctx, &requestDto)
 	if !ok {
 		return nil // Error handled by DecodeAndValidateRequest
+	}
+
+	// The anon_*@local.invalid format is reserved for internal wallet
+	// registration (registerAnonKeyIdentity). Normal signup must not be able
+	// to claim it: pre-creating the email of a wallet address would hit the
+	// ErrKeyEmailAlreadyExists collision in that flow and permanently lock the
+	// legitimate owner out of registering.
+	if isReservedAnonEmail(requestDto.Email) {
+		return ctx.Error(
+			core.NewAccountError(core.ErrKeyAccountCreationFailed, errors.New("email format is reserved")),
+			http.StatusBadRequest,
+		)
 	}
 
 	user, err := a.user.CreateAccount(ctx.Request().Context(), requestDto.Email, requestDto.Password, true)
