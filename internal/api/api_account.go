@@ -326,6 +326,14 @@ func (a *API) updateEmail(c echo.Context) error {
 		return nil // Error handled by DecodeAndValidateRequest
 	}
 
+	// Defense in depth: portal's UpdateAccountInfo guard rejects this format at
+	// the service layer; rejecting here keeps the failure a clean 400 independent
+	// of the pinned portal version and closes the door at the same layer as
+	// /api/auth/register.
+	if isReservedAnonEmail(requestDto.Email) {
+		return ctx.Error(core.NewAccountError(core.ErrKeyAnonEmailReserved, nil), http.StatusBadRequest)
+	}
+
 	err := a.user.UpdateAccountEmail(ctx.Request().Context(), user, requestDto.Email, requestDto.Password)
 	if err != nil {
 		if core.IsAccountError(err) {

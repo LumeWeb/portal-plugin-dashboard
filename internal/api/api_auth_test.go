@@ -211,6 +211,68 @@ func TestRegister_Success(t *testing.T) {
 	})
 }
 
+// TestRegister_RejectsAnonFormatEmail covers the anon-email squatting vector:
+// the anon_*@local.invalid format is reserved for internal wallet
+// registration (registerAnonKeyIdentity), so normal signup must reject it.
+// Otherwise an attacker can pre-create the email of a wallet address and
+// permanently lock the legitimate owner out of registering that wallet.
+func TestRegister_RejectsAnonFormatEmail(t *testing.T) {
+	coreTesting.RunTestCase(t, func(tb coreTesting.TB, ctx coreTesting.TestContext) {
+		httpSvc := core.GetService[core.HTTPService](ctx, core.HTTP_SERVICE)
+		router := ctx.Router()
+		domain := httpSvc.APISubdomain(internal.PLUGIN_NAME, false)
+
+		// No CreateAccount expectation is set: the handler must reject the
+		// request before reaching the user service.
+		reqBody := dto.RegisterRequest{
+			Email:     "anon_0xdeadbeefcafe@local.invalid",
+			Password:  "password",
+			FirstName: "John",
+			LastName:  "Doe",
+		}
+		body, err := json.Marshal(reqBody)
+		require.NoError(tb, err)
+
+		req := httptest.NewRequest("POST", "/api/auth/register", bytes.NewReader(body))
+		req.Host = domain
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		assert.Equal(tb, http.StatusBadRequest, w.Code, "body: %s", w.Body.String())
+	})
+}
+
+// TestRegister_RejectsAnonFormatEmail_CaseInsensitive verifies the reserved
+// format check is case-insensitive, matching how the internal anon path and
+// the email verifier treat the domain.
+func TestRegister_RejectsAnonFormatEmail_CaseInsensitive(t *testing.T) {
+	coreTesting.RunTestCase(t, func(tb coreTesting.TB, ctx coreTesting.TestContext) {
+		httpSvc := core.GetService[core.HTTPService](ctx, core.HTTP_SERVICE)
+		router := ctx.Router()
+		domain := httpSvc.APISubdomain(internal.PLUGIN_NAME, false)
+
+		reqBody := dto.RegisterRequest{
+			Email:     "ANON_0xDeadBeef@LOCAL.INVALID",
+			Password:  "password",
+			FirstName: "John",
+			LastName:  "Doe",
+		}
+		body, err := json.Marshal(reqBody)
+		require.NoError(tb, err)
+
+		req := httptest.NewRequest("POST", "/api/auth/register", bytes.NewReader(body))
+		req.Host = domain
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		assert.Equal(tb, http.StatusBadRequest, w.Code, "body: %s", w.Body.String())
+	})
+}
+
 // TestAuthWithAPIKey_Success tests successful authentication with a valid API key
 func TestAuthWithAPIKey_Success(t *testing.T) {
 	coreTesting.RunTestCase(t, func(tb coreTesting.TB, ctx coreTesting.TestContext) {
@@ -484,4 +546,28 @@ func TestAuthWithAPIKey_MalformedSubject(t *testing.T) {
 		// Verify - should get 401 due to failed strconv.ParseUint
 		assert.Equal(tb, http.StatusUnauthorized, w.Code)
 	})
+}
+
+func TestDeriveAnonEmailParts(t *testing.T) {
+	prefix, domain, ok := deriveAnonEmailParts(core.AnonEmailFormat)
+	require.True(t, ok)
+	assert.Equal(t, "anon_", prefix)
+	assert.Equal(t, "@local.invalid", domain)
+
+	// Malformed formats (no %s placeholder, empty sides) must be reported as
+	// unusable so init can fail closed instead of degrading the check to a
+	// no-op.
+	_, _, ok = deriveAnonEmailParts("anon_email@local.invalid")
+	assert.False(t, ok)
+	_, _, ok = deriveAnonEmailParts("%s")
+	assert.False(t, ok)
+}
+
+func TestIsReservedAnonEmail(t *testing.T) {
+	assert.True(t, isReservedAnonEmail(core.AnonEmail("0xdeadbeef")))
+	assert.True(t, isReservedAnonEmail("  ANON_0xdeadbeef@local.invalid  "))
+	assert.False(t, isReservedAnonEmail("user@example.com"))
+	assert.False(t, isReservedAnonEmail("anon_user@example.com"))
+	assert.False(t, isReservedAnonEmail("user@local.invalid"))
+	assert.False(t, isReservedAnonEmail("anon_0xabc@evil.local.invalid"))
 }

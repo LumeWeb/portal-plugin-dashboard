@@ -75,7 +75,7 @@ func TestKeyIdentityRegister_AnonAccount_Success(t *testing.T) {
 
 		userSvc.EXPECT().KeyIdentityExists(mock.Anything, "solana", key).Return(false, nil, nil).Once()
 		userSvc.EXPECT().CreateAccount(
-			mock.Anything, core.AnonEmail(key), mock.Anything, false, mock.Anything,
+			mock.Anything, core.AnonEmail(key), mock.Anything, false, mock.Anything, mock.Anything,
 		).Return(anonUser, nil).Once()
 		userSvc.EXPECT().UpdateAccountInfo(mock.Anything, uint(7), mock.Anything).Return(nil).Once()
 		userSvc.EXPECT().AddKeyIdentity(mock.Anything, uint(7), "solana", key, mock.Anything).Return(nil).Once()
@@ -125,7 +125,7 @@ func TestKeyIdentityRegister_OTPJSONResponse(t *testing.T) {
 
 		userSvc.EXPECT().KeyIdentityExists(mock.Anything, "solana", key).Return(false, nil, nil).Once()
 		userSvc.EXPECT().CreateAccount(
-			mock.Anything, core.AnonEmail(key), mock.Anything, false, mock.Anything,
+			mock.Anything, core.AnonEmail(key), mock.Anything, false, mock.Anything, mock.Anything,
 		).Return(anonUser, nil).Once()
 		userSvc.EXPECT().UpdateAccountInfo(mock.Anything, uint(7), mock.Anything).Return(nil).Once()
 		userSvc.EXPECT().AddKeyIdentity(mock.Anything, uint(7), "solana", key, mock.Anything).Return(nil).Once()
@@ -203,7 +203,7 @@ func TestKeyIdentityRegister_CreateAccountFailure(t *testing.T) {
 
 		userSvc.EXPECT().KeyIdentityExists(mock.Anything, "solana", key).Return(false, nil, nil).Once()
 		userSvc.EXPECT().CreateAccount(
-			mock.Anything, core.AnonEmail(key), mock.Anything, false, mock.Anything,
+			mock.Anything, core.AnonEmail(key), mock.Anything, false, mock.Anything, mock.Anything,
 		).Return(existing, core.NewAccountError(core.ErrKeyEmailAlreadyExists, nil)).Once()
 		// Collision re-check: key still unlinked → surface the error.
 		userSvc.EXPECT().KeyIdentityExists(mock.Anything, "solana", key).Return(false, nil, nil).Once()
@@ -245,7 +245,7 @@ func TestKeyIdentityRegister_RaceCollisionLogsIn(t *testing.T) {
 
 		userSvc.EXPECT().KeyIdentityExists(mock.Anything, "solana", key).Return(false, nil, nil).Once()
 		userSvc.EXPECT().CreateAccount(
-			mock.Anything, core.AnonEmail(key), mock.Anything, false, mock.Anything,
+			mock.Anything, core.AnonEmail(key), mock.Anything, false, mock.Anything, mock.Anything,
 		).Return(existing, core.NewAccountError(core.ErrKeyEmailAlreadyExists, nil)).Once()
 		// Collision re-check: the winner linked the key already.
 		userSvc.EXPECT().KeyIdentityExists(mock.Anything, "solana", key).Return(true, &models.KeyIdentity{}, nil).Once()
@@ -291,7 +291,7 @@ func TestKeyIdentityRegister_KeepsLinkedAccountOnTokenFailure(t *testing.T) {
 
 		userSvc.EXPECT().KeyIdentityExists(mock.Anything, "solana", key).Return(false, nil, nil).Once()
 		userSvc.EXPECT().CreateAccount(
-			mock.Anything, core.AnonEmail(key), mock.Anything, false, mock.Anything,
+			mock.Anything, core.AnonEmail(key), mock.Anything, false, mock.Anything, mock.Anything,
 		).Return(anonUser, nil).Once()
 		userSvc.EXPECT().UpdateAccountInfo(mock.Anything, uint(9), mock.Anything).Return(nil).Once()
 		userSvc.EXPECT().AddKeyIdentity(mock.Anything, uint(9), "solana", key, mock.Anything).Return(nil).Once()
@@ -333,7 +333,7 @@ func TestKeyIdentityRegister_RollsBackOrphanAccount(t *testing.T) {
 
 		userSvc.EXPECT().KeyIdentityExists(mock.Anything, "solana", key).Return(false, nil, nil).Once()
 		userSvc.EXPECT().CreateAccount(
-			mock.Anything, core.AnonEmail(key), mock.Anything, false, mock.Anything,
+			mock.Anything, core.AnonEmail(key), mock.Anything, false, mock.Anything, mock.Anything,
 		).Return(anonUser, nil).Once()
 		userSvc.EXPECT().UpdateAccountInfo(mock.Anything, uint(9), mock.Anything).Return(nil).Once()
 		userSvc.EXPECT().AddKeyIdentity(mock.Anything, uint(9), "solana", key, mock.Anything).

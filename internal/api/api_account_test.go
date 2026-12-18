@@ -151,3 +151,44 @@ func TestUpdateProfile_Unauthorized(t *testing.T) {
 		assert.Equal(tb, http.StatusUnauthorized, w.Code)
 	})
 }
+
+// TestUpdateEmail_RejectsAnonFormatEmail covers the email-change door: an
+// authenticated user must not be able to set their address to an unclaimed
+// anon_*@local.invalid format and squat it against the matching wallet.
+func TestUpdateEmail_RejectsAnonFormatEmail(t *testing.T) {
+	coreTesting.RunTestCase(t, func(tb coreTesting.TB, ctx coreTesting.TestContext) {
+		userSvc := core.GetService[*coreTesting.MockUserService](ctx, core.USER_SERVICE)
+		httpSvc := core.GetService[core.HTTPService](ctx, core.HTTP_SERVICE)
+		router := ctx.Router()
+		domain := httpSvc.APISubdomain(internal.PLUGIN_NAME, false)
+
+		mockUser := &models.User{
+			Model: gorm.Model{ID: 1},
+			Email: "test@example.com",
+		}
+		// AccountExists is called once by the auth middleware; getUser reads the
+		// ID from the request context.
+		userSvc.EXPECT().AccountExists(mock.Anything, uint(1)).Return(true, mockUser, nil).Once()
+		// No UpdateAccountEmail expectation: the guard must fire before the service call.
+
+		pk := ctx.Config().Config().Core.Identity.PrivateKey()
+		jwtToken, err := jwt.CreateToken(pk, ctx.Config().Config().Core.Domain, "1", jwt.PurposeLogin, 90*24*time.Hour)
+		require.NoError(tb, err, "Failed to generate test JWT")
+
+		body, _ := json.Marshal(dto.UpdateEmailRequest{
+			Email:    core.AnonEmail("0xdeadbeefcafe"),
+			Password: "password123",
+		})
+
+		req := httptest.NewRequest("POST", "/api/account/update-email", bytes.NewReader(body))
+		req.Host = domain
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+jwtToken)
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		assert.Equal(tb, http.StatusBadRequest, w.Code)
+		userSvc.AssertExpectations(tb)
+	})
+}
