@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -178,17 +179,42 @@ func (a *API) login(c echo.Context) error {
 	return c.Redirect(http.StatusFound, redirectURL)
 }
 
+// anonEmailPrefix and anonEmailDomain are derived once from core.AnonEmailFormat
+// at init. Deriving them eagerly lets the package fail closed (panic) if the
+// format is malformed, instead of silently degrading the reserved-email check
+// to a no-op on every request.
+var (
+	anonEmailPrefix string
+	anonEmailDomain string
+)
+
+// deriveAnonEmailParts splits format into its literal prefix and domain around
+// the "%s" placeholder. ok is false when the placeholder is missing or either
+// side is empty, so the caller can fail closed rather than guard nothing.
+func deriveAnonEmailParts(format string) (prefix, domain string, ok bool) {
+	prefix, domain, found := strings.Cut(format, "%s")
+	if !found || prefix == "" || domain == "" {
+		return "", "", false
+	}
+	return prefix, domain, true
+}
+
+func init() {
+	prefix, domain, ok := deriveAnonEmailParts(core.AnonEmailFormat)
+	if !ok {
+		panic(fmt.Sprintf("api: core.AnonEmailFormat %q is malformed; reserved-email guard cannot be derived", core.AnonEmailFormat))
+	}
+	anonEmailPrefix = prefix
+	anonEmailDomain = domain
+}
+
 // isReservedAnonEmail reports whether email uses the internal anonymous
 // wallet-registration format (core.AnonEmailFormat, anon_*@local.invalid).
 // The prefix and domain are derived from the format string so the check stays
 // in sync with core.AnonEmail.
 func isReservedAnonEmail(email string) bool {
-	prefix, domain, found := strings.Cut(core.AnonEmailFormat, "%s")
-	if !found {
-		return false
-	}
 	lower := strings.ToLower(strings.TrimSpace(email))
-	return strings.HasPrefix(lower, prefix) && strings.HasSuffix(lower, domain)
+	return strings.HasPrefix(lower, anonEmailPrefix) && strings.HasSuffix(lower, anonEmailDomain)
 }
 
 func (a *API) register(c echo.Context) error {

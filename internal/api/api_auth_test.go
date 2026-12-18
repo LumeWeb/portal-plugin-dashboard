@@ -547,3 +547,27 @@ func TestAuthWithAPIKey_MalformedSubject(t *testing.T) {
 		assert.Equal(tb, http.StatusUnauthorized, w.Code)
 	})
 }
+
+func TestDeriveAnonEmailParts(t *testing.T) {
+	prefix, domain, ok := deriveAnonEmailParts(core.AnonEmailFormat)
+	require.True(t, ok)
+	assert.Equal(t, "anon_", prefix)
+	assert.Equal(t, "@local.invalid", domain)
+
+	// Malformed formats (no %s placeholder, empty sides) must be reported as
+	// unusable so init can fail closed instead of degrading the check to a
+	// no-op.
+	_, _, ok = deriveAnonEmailParts("anon_email@local.invalid")
+	assert.False(t, ok)
+	_, _, ok = deriveAnonEmailParts("%s")
+	assert.False(t, ok)
+}
+
+func TestIsReservedAnonEmail(t *testing.T) {
+	assert.True(t, isReservedAnonEmail(core.AnonEmail("0xdeadbeef")))
+	assert.True(t, isReservedAnonEmail("  ANON_0xdeadbeef@local.invalid  "))
+	assert.False(t, isReservedAnonEmail("user@example.com"))
+	assert.False(t, isReservedAnonEmail("anon_user@example.com"))
+	assert.False(t, isReservedAnonEmail("user@local.invalid"))
+	assert.False(t, isReservedAnonEmail("anon_0xabc@evil.local.invalid"))
+}
