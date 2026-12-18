@@ -273,7 +273,11 @@ func (a *API) registerAnonKeyIdentity(
 			"anon key identity account creation failed")
 	}
 
-	user, err := a.user.CreateAccount(c.Request().Context(), core.AnonEmail(normalizedKey), password, false, core.WithBootstrapAdmin(false))
+	// WithInternalAnonEmail opts this path into the anon email format: it is the
+	// only legitimate producer of anon_*@local.invalid addresses. Without the
+	// opt-in, portal's CreateAccount rejects the format (ErrKeyAnonEmailReserved).
+	user, err := a.user.CreateAccount(c.Request().Context(), core.AnonEmail(normalizedKey), password, false,
+		core.WithBootstrapAdmin(false), core.WithInternalAnonEmail(true))
 	if err != nil {
 		token, winner, err := a.recoverCreateAccountFailure(ctx, err, requestDto, normalizedKey, coreCtx, proof)
 		if err != nil {
