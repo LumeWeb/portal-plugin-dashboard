@@ -165,3 +165,112 @@ func TestAuthRequestProof_IngestFailureStaysGenericAndClosed(t *testing.T) {
 		require.Len(tb, flow.ingestCalls, 1, "the attempt reached the flow; completion remains gated by the flow's own verified-proof record")
 	})
 }
+
+func TestAuthRequestProof_NullMetadataContentDefaultsToEmptyObject(t *testing.T) {
+	coreTesting.RunTestCase(t, func(tb coreTesting.TB, ctx coreTesting.TestContext) {
+		flow := &fakeAuthFlow{}
+		core.RegisterAuthFlow("dash", flow)
+
+		w := postAuthRequestProof(tb, ctx, "/api/auth/requests/req-null/proof", dto.AuthRequestProofRequest{
+			KeyType:   "dash",
+			Key:       "7r4testidentityid",
+			Metadata:  dto.NewJSONRawMessageSchema([]byte("null")),
+			Message:   "m",
+			Signature: "s",
+		})
+
+		require.Equal(tb, http.StatusOK, w.Code, "body: %s", w.Body.String())
+		require.Len(tb, flow.ingestCalls, 1)
+		assert.JSONEq(tb, "{}", string(flow.ingestCalls[0].metadata),
+			"metadata whose content is JSON null must not be forwarded as-is; it defaults to an empty object")
+	})
+}
+
+func TestAuthRequestProof_OversizedMetadataRejectedFailClosed(t *testing.T) {
+	coreTesting.RunTestCase(t, func(tb coreTesting.TB, ctx coreTesting.TestContext) {
+		flow := &fakeAuthFlow{}
+		core.RegisterAuthFlow("dash", flow)
+
+		oversized := dto.NewJSONRawMessageSchema([]byte(`"` + strings.Repeat("a", maxAuthRequestMetadataBytes+1) + `"`))
+		w := postAuthRequestProof(tb, ctx, "/api/auth/requests/req-big/proof", dto.AuthRequestProofRequest{
+			KeyType:   "dash",
+			Key:       "7r4testidentityid",
+			Metadata:  oversized,
+			Message:   "m",
+			Signature: "s",
+		})
+
+		assert.Equal(tb, http.StatusBadRequest, w.Code, "body: %s", w.Body.String())
+		require.Len(tb, flow.ingestCalls, 0, "oversized metadata must never reach the flow")
+		assert.NotContains(tb, w.Body.String(), "exceeds",
+			"internal rejection wording must not leak to the browser")
+	})
+}
+
+func TestAuthRequestProof_OversizedProofFieldsRejectedFailClosed(t *testing.T) {
+	coreTesting.RunTestCase(t, func(tb coreTesting.TB, ctx coreTesting.TestContext) {
+		flow := &fakeAuthFlow{}
+		core.RegisterAuthFlow("dash", flow)
+
+		big := strings.Repeat("a", dto.MaxAuthProofMessageLen+1)
+
+		w := postAuthRequestProof(tb, ctx, "/api/auth/requests/req-msg/proof", dto.AuthRequestProofRequest{
+			KeyType:   "dash",
+			Key:       "7r4testidentityid",
+			Message:   big,
+			Signature: "s",
+		})
+		assert.Equal(tb, http.StatusUnprocessableEntity, w.Code, "oversized fields are refused at decode-time validation; body: %s", w.Body.String())
+
+		w = postAuthRequestProof(tb, ctx, "/api/auth/requests/req-sig/proof", dto.AuthRequestProofRequest{
+			KeyType:   "dash",
+			Key:       "7r4testidentityid",
+			Message:   "m",
+			Signature: big,
+		})
+		assert.Equal(tb, http.StatusUnprocessableEntity, w.Code, "oversized fields are refused at decode-time validation; body: %s", w.Body.String())
+
+		require.Len(tb, flow.ingestCalls, 0, "oversized proof fields must never reach the flow")
+	})
+}
+
+func TestAuthRequestProof_BlankKeyRejected(t *testing.T) {
+	coreTesting.RunTestCase(t, func(tb coreTesting.TB, ctx coreTesting.TestContext) {
+		flow := &fakeAuthFlow{}
+		core.RegisterAuthFlow("dash", flow)
+
+		w := postAuthRequestProof(tb, ctx, "/api/auth/requests/req-blank/proof", dto.AuthRequestProofRequest{
+			KeyType:   "dash",
+			Key:       "   ",
+			Message:   "m",
+			Signature: "s",
+		})
+
+		assert.Equal(tb, http.StatusBadRequest, w.Code, "body: %s", w.Body.String())
+		require.Len(tb, flow.ingestCalls, 0, "a blank key must never reach the flow")
+	})
+}
+
+func TestNormalizeProofMetadata(t *testing.T) {
+	got, err := normalizeProofMetadata(nil)
+	require.NoError(t, err)
+	assert.JSONEq(t, "{}", string(got))
+
+	got, err = normalizeProofMetadata(json.RawMessage(`null`))
+	require.NoError(t, err)
+	assert.JSONEq(t, "{}", string(got))
+
+	got, err = normalizeProofMetadata(json.RawMessage("  null  "))
+	require.NoError(t, err)
+	assert.JSONEq(t, "{}", string(got))
+
+	got, err = normalizeProofMetadata(json.RawMessage(`{"dpns_name":"example"}`))
+	require.NoError(t, err)
+	assert.Equal(t, `{"dpns_name":"example"}`, string(got), "valid metadata passes through opaquely")
+
+	_, err = normalizeProofMetadata(json.RawMessage(`not json`))
+	assert.Error(t, err, "invalid JSON is rejected at the transport boundary")
+
+	_, err = normalizeProofMetadata(json.RawMessage(`"` + strings.Repeat("a", maxAuthRequestMetadataBytes+1) + `"`))
+	assert.Error(t, err, "oversized metadata is rejected at the transport boundary")
+}
