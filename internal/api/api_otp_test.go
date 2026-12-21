@@ -279,7 +279,7 @@ func TestOTPDisable_Success(t *testing.T) {
 		}
 
 		userSvc.EXPECT().AccountExists(mock.Anything, uint(1)).Return(true, mockUser, nil).Once()
-		authSvc.EXPECT().ValidLoginByUserID(mock.Anything, uint(1), "password").Return(true, mockUser, nil).Once()
+		authSvc.EXPECT().ValidLoginByUserID(mock.Anything, uint(1), fixturePassword).Return(true, mockUser, nil).Once()
 		otpSvc.EXPECT().OTPDisable(mock.Anything, uint(1)).Return(nil).Once()
 
 		// Create valid JWT token using the context's identity
@@ -289,7 +289,7 @@ func TestOTPDisable_Success(t *testing.T) {
 
 		// Create request
 		reqBody := dto.OTPDisableRequest{
-			Password: "password",
+			Password: fixturePassword,
 		}
 
 		body, _ := json.Marshal(reqBody)
@@ -318,7 +318,7 @@ func TestOTPDisable_Failure_Unauthorized(t *testing.T) {
 
 		// Create request without JWT token
 		reqBody := dto.OTPDisableRequest{
-			Password: "password",
+			Password: fixturePassword,
 		}
 
 		body, _ := json.Marshal(reqBody)
@@ -352,7 +352,7 @@ func TestOTPDisable_Failure_InvalidPassword(t *testing.T) {
 		}
 
 		userSvc.EXPECT().AccountExists(mock.Anything, uint(1)).Return(true, mockUser, nil).Once()
-		authSvc.EXPECT().ValidLoginByUserID(mock.Anything, uint(1), "wrongpassword").Return(false, nil, nil).Once()
+		authSvc.EXPECT().ValidLoginByUserID(mock.Anything, uint(1), wrongFixturePassword).Return(false, nil, nil).Once()
 
 		// Create valid JWT token using the context's identity
 		pk := ctx.Config().Config().Core.Identity.PrivateKey()
@@ -361,7 +361,7 @@ func TestOTPDisable_Failure_InvalidPassword(t *testing.T) {
 
 		// Create request with invalid password
 		reqBody := dto.OTPDisableRequest{
-			Password: "wrongpassword",
+			Password: wrongFixturePassword,
 		}
 
 		body, _ := json.Marshal(reqBody)
