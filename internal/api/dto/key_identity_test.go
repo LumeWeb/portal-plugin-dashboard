@@ -44,4 +44,11 @@ func TestJSONRawMessageSchema_WireContract(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, `{}`, string(b), "empty metadata must stay omitted")
 	})
+
+	t.Run("invalid stored bytes degrade to an empty object", func(t *testing.T) {
+		b, err := json.Marshal(NewJSONRawMessageSchema([]byte(`not-json`)))
+		require.NoError(t, err)
+		assert.Equal(t, `{}`, string(b),
+			"invalid stored metadata must degrade instead of failing the response encode")
+	})
 }
