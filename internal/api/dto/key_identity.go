@@ -20,7 +20,21 @@ var (
 
 // JSONRawMessageSchema represents a JSON object schema for json.RawMessage fields.
 // This is necessary because gswagger cannot auto-generate schemas for json.RawMessage.
+// The marshal methods below keep the wire format identical to the declared schema:
+// a plain defined type over []byte would be base64-encoded by encoding/json, while
+// these emit and accept raw JSON content.
 type JSONRawMessageSchema json.RawMessage
+
+// MarshalJSON emits the raw JSON content verbatim, matching the object schema.
+func (s JSONRawMessageSchema) MarshalJSON() ([]byte, error) {
+	return json.Marshal(json.RawMessage(s))
+}
+
+// UnmarshalJSON stores the incoming JSON token verbatim so clients can send a
+// JSON object directly instead of a base64-encoded string.
+func (s *JSONRawMessageSchema) UnmarshalJSON(b []byte) error {
+	return (*json.RawMessage)(s).UnmarshalJSON(b)
+}
 
 func (s JSONRawMessageSchema) JSONSchema() *jsonschema.Schema {
 	return &jsonschema.Schema{

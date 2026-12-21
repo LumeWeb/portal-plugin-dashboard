@@ -274,3 +274,33 @@ func TestNormalizeProofMetadata(t *testing.T) {
 	_, err = normalizeProofMetadata(json.RawMessage(`"` + strings.Repeat("a", maxAuthRequestMetadataBytes+1) + `"`))
 	assert.Error(t, err, "oversized metadata is rejected at the transport boundary")
 }
+
+// postAuthRequestRawBody posts a hand-written JSON body, for wire-level cases
+// the DTO marshal cannot express.
+func postAuthRequestRawBody(tb coreTesting.TB, ctx coreTesting.TestContext, path string, body string) *httptest.ResponseRecorder {
+	httpSvc := core.GetService[core.HTTPService](ctx, core.HTTP_SERVICE)
+	r := ctx.Router()
+	domain := httpSvc.APISubdomain(internal.PLUGIN_NAME, false)
+
+	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+	req.Host = domain
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	return w
+}
+
+func TestAuthRequestProof_JSONObjectMetadataWireForm(t *testing.T) {
+	coreTesting.RunTestCase(t, func(tb coreTesting.TB, ctx coreTesting.TestContext) {
+		flow := &fakeAuthFlow{}
+		core.RegisterAuthFlow("dash", flow)
+
+		body := `{"key_type":"dash","key":"7r4testidentityid","metadata":{"dpns_name":"example"},"message":"m","signature":"s"}`
+		w := postAuthRequestRawBody(tb, ctx, "/api/auth/requests/req-wire/proof", body)
+
+		require.Equal(tb, http.StatusOK, w.Code, "body: %s", w.Body.String())
+		require.Len(tb, flow.ingestCalls, 1)
+		assert.JSONEq(tb, `{"dpns_name":"example"}`, string(flow.ingestCalls[0].metadata),
+			"a JSON object metadata must be accepted as the swagger schema declares")
+	})
+}
