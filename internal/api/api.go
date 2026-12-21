@@ -565,6 +565,9 @@ func (a *API) Configure(gRouter router.Router, accessSvc core.AccessService) err
 	// Add key identity routes (challenge + verify)
 	routes = append(routes, a.buildKeyIdentityRoutes()...)
 
+	// Add auth request proof ingestion (resolves flows agnostically via the core registry)
+	routes = append(routes, a.buildAuthRequestRoutes()...)
+
 	// Add key identity management routes (authenticated)
 	routes = append(routes, a.buildKeyIdentityManageRoutes(authMw, accessMw)...)
 

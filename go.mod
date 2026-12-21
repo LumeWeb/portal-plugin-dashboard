@@ -22,7 +22,7 @@ require (
 	github.com/stretchr/testify v1.12.1
 	go.lumeweb.com/gswagger v0.20.12
 	go.lumeweb.com/httputil v0.5.8
-	go.lumeweb.com/portal v0.5.2-0.20261218211510-92373578a78a
+	go.lumeweb.com/portal v0.5.2-0.20261221054756-6e2f43b0d490
 	go.lumeweb.com/portal-middleware v0.3.8
 	go.lumeweb.com/portal-router v0.7.7
 	go.lumeweb.com/queryutil v0.3.27
