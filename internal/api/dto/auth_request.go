@@ -24,12 +24,30 @@ type AuthRequestProofRequest struct {
 	Signature string               `json:"signature"`
 }
 
+// MaxAuthProofMessageLen and MaxAuthProofSignatureLen bound the proof fields
+// at decode time: this surface is unauthenticated, so absurd payloads must be
+// refused before the handler buffers and validates them. The route re-checks
+// both limits before building the proof payload. The values are deliberately
+// generous — they constrain no legitimate proof shape.
+const (
+	MaxAuthProofMessageLen   = 8 * 1024
+	MaxAuthProofSignatureLen = 8 * 1024
+)
+
+// Decode-time bounds on the routing/identity fields: generous enough that no
+// legitimate key type or identifier is affected, refusing only absurd payloads
+// on this unauthenticated surface.
+const (
+	maxAuthKeyTypeLen = 256
+	maxAuthKeyLen     = 4096
+)
+
 func (r *AuthRequestProofRequest) Schema() *z.StructSchema {
 	return z.Struct(z.Shape{
-		"KeyType":   z.String().Required(),
-		"Key":       z.String().Required(),
-		"Message":   z.String().Required(),
-		"Signature": z.String().Required(),
+		"KeyType":   z.String().Max(maxAuthKeyTypeLen).Required(),
+		"Key":       z.String().Max(maxAuthKeyLen).Required(),
+		"Message":   z.String().Max(MaxAuthProofMessageLen).Required(),
+		"Signature": z.String().Max(MaxAuthProofSignatureLen).Required(),
 	})
 }
 
