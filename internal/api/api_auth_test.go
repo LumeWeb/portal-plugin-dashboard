@@ -51,7 +51,7 @@ func TestLogin_Success(t *testing.T) {
 		// Create valid request
 		reqBody := dto.LoginRequest{
 			Email:    "user@example.com",
-			Password: "password",
+			Password: fixturePassword,
 			Remember: false,
 		}
 
@@ -96,13 +96,13 @@ func TestLogin_OTPRequired(t *testing.T) {
 
 		// Create a valid JWT token for the mock to return
 		testToken := CreateTestLoginToken(tb, ctx, "1")
-		authSvc.MockAuthService.EXPECT().LoginPassword(mock.Anything, "user@example.com", "password", mock.Anything, false).
+		authSvc.MockAuthService.EXPECT().LoginPassword(mock.Anything, "user@example.com", fixturePassword, mock.Anything, false).
 			Return(testToken, mockUser, nil).Once()
 
 		// Create valid request
 		reqBody := dto.LoginRequest{
 			Email:    "user@example.com",
-			Password: "password",
+			Password: fixturePassword,
 			Remember: false,
 		}
 
@@ -145,7 +145,7 @@ func TestLogin_InvalidCredentials(t *testing.T) {
 		// Create request with invalid credentials
 		reqBody := dto.LoginRequest{
 			Email:    "user@example.com",
-			Password: "wrongpassword",
+			Password: wrongFixturePassword,
 			Remember: false,
 		}
 
@@ -180,7 +180,7 @@ func TestRegister_Success(t *testing.T) {
 			Email: "newuser@example.com",
 		}
 
-		userSvc.MockUserService.EXPECT().CreateAccount(mock.Anything, "newuser@example.com", "password", true).
+		userSvc.MockUserService.EXPECT().CreateAccount(mock.Anything, "newuser@example.com", fixturePassword, true).
 			Return(mockUser, nil).Once()
 		userSvc.MockUserService.EXPECT().UpdateAccountName(mock.Anything, uint(1), "John", "Doe").
 			Return(nil).Once()
@@ -188,7 +188,7 @@ func TestRegister_Success(t *testing.T) {
 		// Create valid request
 		reqBody := dto.RegisterRequest{
 			Email:     "newuser@example.com",
-			Password:  "password",
+			Password:  fixturePassword,
 			FirstName: "John",
 			LastName:  "Doe",
 		}
@@ -226,7 +226,7 @@ func TestRegister_RejectsAnonFormatEmail(t *testing.T) {
 		// request before reaching the user service.
 		reqBody := dto.RegisterRequest{
 			Email:     "anon_0xdeadbeefcafe@local.invalid",
-			Password:  "password",
+			Password:  fixturePassword,
 			FirstName: "John",
 			LastName:  "Doe",
 		}
@@ -255,7 +255,7 @@ func TestRegister_RejectsAnonFormatEmail_CaseInsensitive(t *testing.T) {
 
 		reqBody := dto.RegisterRequest{
 			Email:     "ANON_0xDeadBeef@LOCAL.INVALID",
-			Password:  "password",
+			Password:  fixturePassword,
 			FirstName: "John",
 			LastName:  "Doe",
 		}

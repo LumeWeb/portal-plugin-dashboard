@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/samber/lo"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -17,8 +18,7 @@ import (
 	"go.lumeweb.com/portal/core"
 	coreTesting "go.lumeweb.com/portal/core/testing"
 	"go.lumeweb.com/portal/db/models"
-	"github.com/samber/lo"
-"gorm.io/gorm"
+	"gorm.io/gorm"
 )
 
 func TestUpdateProfile_Success(t *testing.T) {
@@ -177,7 +177,7 @@ func TestUpdateEmail_RejectsAnonFormatEmail(t *testing.T) {
 
 		body, _ := json.Marshal(dto.UpdateEmailRequest{
 			Email:    core.AnonEmail("0xdeadbeefcafe"),
-			Password: "password123",
+			Password: fixturePassword,
 		})
 
 		req := httptest.NewRequest("POST", "/api/account/update-email", bytes.NewReader(body))
