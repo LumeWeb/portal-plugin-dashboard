@@ -15,6 +15,7 @@ import (
 	"go.lumeweb.com/portal-plugin-dashboard/internal/keyidentity"
 	"go.lumeweb.com/portal-plugin-dashboard/internal/provider"
 	apiKeyService "go.lumeweb.com/portal-plugin-dashboard/internal/service/api_key"
+	authRequestService "go.lumeweb.com/portal-plugin-dashboard/internal/service/authrequest"
 	socialProviderService "go.lumeweb.com/portal-plugin-dashboard/internal/service/social_provider"
 	"go.lumeweb.com/portal/core"
 	"go.lumeweb.com/portal/service"
@@ -82,6 +83,13 @@ func GetPluginInfo() core.PluginInfo {
 						return socialProviderService.NewSocialProviderService()
 					},
 					Depends: []string{core.USER_SERVICE},
+				},
+				{
+					ID: authRequestService.ServiceID,
+					Factory: func() (core.Service, []core.ContextBuilderOption, error) {
+						return authRequestService.NewService()
+					},
+					Depends: []string{core.USER_SERVICE, core.AUTH_SERVICE},
 				},
 			}, nil
 		},

@@ -32,6 +32,7 @@ import (
 	"go.lumeweb.com/portal-plugin-dashboard/internal/api/dto"
 	pluginConfig "go.lumeweb.com/portal-plugin-dashboard/internal/config"
 	"go.lumeweb.com/portal-plugin-dashboard/internal/provider"
+	authRequestService "go.lumeweb.com/portal-plugin-dashboard/internal/service/authrequest"
 	router "go.lumeweb.com/portal-router"
 	"go.lumeweb.com/portal/config"
 	"go.lumeweb.com/portal/core"
@@ -63,6 +64,7 @@ type API struct {
 	ops            core.OperationFinder
 	socialAuth     core.SocialAuthService
 	socialProvider pluginCore.SocialProviderService
+	authRequest    authRequestService.AuthRequestService
 	providerStore  *provider.ProviderStore
 }
 
@@ -96,6 +98,7 @@ func NewAPI() (core.API, []core.ContextBuilderOption, error) {
 			api.password = core.GetServiceOptional[core.PasswordResetService](ctx, core.PASSWORD_RESET_SERVICE)
 			api.otp = core.GetServiceOptional[core.OTPService](ctx, core.OTP_SERVICE)
 			api.apiKey = core.GetServiceOptional[pluginCore.APIKeyService](ctx, pluginCore.API_KEY_SERVICE)
+			api.authRequest = core.GetServiceOptional[authRequestService.AuthRequestService](ctx, authRequestService.ServiceID)
 			api.access = core.GetServiceOptional[core.AccessService](ctx, core.ACCESS_SERVICE)
 			// Logger is provided by BaseComponent via ContextWithStartupComponent
 			api.http = ctx.Service(core.HTTP_SERVICE).(core.HTTPService)
@@ -555,6 +558,13 @@ func (a *API) Configure(gRouter router.Router, accessSvc core.AccessService) err
 	authMw := middleware.AuthMiddleware(a.Context(), middleware.WithAuthPurpose(jwt.PurposeLogin))
 	loginAuthMw2fa := middleware.AuthMiddleware(a.Context(), middleware.WithAuthPurpose(jwt.Purpose2FA))
 	accessMw := middleware.AccessMiddleware(a.Context())
+	// Optional auth for the confirm route: an authenticated browser contributes
+	// its session as the dispatch actor; anonymous callers still reach the
+	// handler (the dispatcher rejects link choices without a session).
+	authOptionalMw := middleware.AuthMiddleware(a.Context(),
+		middleware.WithAuthPurpose(jwt.PurposeLogin),
+		middleware.WithAuthEmptyAllowed(true),
+	)
 
 	// Build all routes
 	var routes []router.Route
@@ -565,8 +575,9 @@ func (a *API) Configure(gRouter router.Router, accessSvc core.AccessService) err
 	// Add key identity routes (challenge + verify)
 	routes = append(routes, a.buildKeyIdentityRoutes()...)
 
-	// Add auth request proof ingestion (resolves flows agnostically via the core registry)
-	routes = append(routes, a.buildAuthRequestRoutes()...)
+	// Add auth request surface: proof ingestion plus lifecycle routes (create,
+	// poll, cancel, confirm) — resolves flows agnostically via the core registry
+	routes = append(routes, a.buildAuthRequestRoutes(authOptionalMw)...)
 
 	// Add key identity management routes (authenticated)
 	routes = append(routes, a.buildKeyIdentityManageRoutes(authMw, accessMw)...)
