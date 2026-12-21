@@ -30,6 +30,7 @@ func (a *API) buildAuthRequestRoutes() []router.Route {
 			router.WithSwaggerOptions(
 				router.WithSummary("Submit Auth Request Proof"),
 				router.WithDescription("Submits the signed challenge proof for a pending auth request. The flow is resolved from the core registry by key_type and verification is delegated entirely to it; on success the verified result is recorded so the framework poll loop can complete the request. Any failure leaves the request incomplete (fail closed) and returns a generic error — details go to operator logs only."),
+				router.WithPathParam("id", "The auth request identifier", ""),
 				router.WithRequestBody(dto.AuthRequestProofRequest{}, "Proof submission", true),
 				router.WithSuccessResponse(http.StatusOK, "Proof accepted for verification",
 					router.WithJSONContent(dto.AuthRequestProofResponse{}),
